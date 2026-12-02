@@ -787,5 +787,101 @@ class AutoSubscribeTest(unittest.TestCase):
             CoreService.auto_subscribe_job()
 
 
+class AddSubscribeDirectTest(unittest.TestCase):
+    def _service(self, host='hk.example.com', hosts=None):
+        node = SimpleNamespace(add=host)
+        user_config = SimpleNamespace(node=node)
+        node_manager = Mock()
+        node_manager.subscribe_hosts.return_value = list(hosts or [])
+        node_manager.all_nodes.return_value = [node]
+        mihomo = Mock()
+        mihomo.apply_node.return_value = True
+        return user_config, node_manager, mihomo
+
+    def test_new_host_is_direct_before_the_fetch(self):
+        user_config, node_manager, mihomo = self._service(hosts=['old.example.com'])
+        order = []
+        mihomo.apply_node.side_effect = lambda *_args: order.append('apply') or True
+        node_manager.add_subscribe.side_effect = lambda *_args: order.append('fetch')
+
+        with patch.multiple(
+            CoreService,
+            user_config=user_config,
+            node_manager=node_manager,
+            mihomo=mihomo,
+        ), patch.object(CoreService, 're_apply_node', return_value=True) as reapply:
+            CoreService.add_subscribe('https://sub.example.com/path', 'Airport')
+
+        mihomo.apply_node.assert_called_once_with(
+            user_config,
+            [user_config.node],
+            ['old.example.com', 'sub.example.com'],
+        )
+        node_manager.add_subscribe.assert_called_once_with(
+            'https://sub.example.com/path', 'Airport')
+        self.assertEqual(order, ['apply', 'fetch'])
+        reapply.assert_called_once_with()
+
+    def test_fetch_failure_restores_the_previous_rules(self):
+        user_config, node_manager, mihomo = self._service()
+        node_manager.add_subscribe.side_effect = OSError('down')
+
+        with patch.multiple(
+            CoreService,
+            user_config=user_config,
+            node_manager=node_manager,
+            mihomo=mihomo,
+        ), patch.object(CoreService, 're_apply_node', return_value=True) as reapply:
+            with self.assertRaises(OSError):
+                CoreService.add_subscribe('https://sub.example.com/path', '')
+
+        reapply.assert_called_once_with(restart_auto_detect=False)
+
+    def test_failed_preload_does_not_restore_rules_after_a_fetch_error(self):
+        user_config, node_manager, mihomo = self._service()
+        mihomo.apply_node.return_value = False
+        node_manager.add_subscribe.side_effect = OSError('down')
+
+        with patch.multiple(
+            CoreService,
+            user_config=user_config,
+            node_manager=node_manager,
+            mihomo=mihomo,
+        ), patch.object(CoreService, 're_apply_node', return_value=True) as reapply:
+            with self.assertRaises(OSError):
+                CoreService.add_subscribe('https://sub.example.com/path', '')
+
+        reapply.assert_not_called()
+
+    def test_known_host_is_not_applied_again(self):
+        user_config, node_manager, mihomo = self._service(hosts=['sub.example.com'])
+
+        with patch.multiple(
+            CoreService,
+            user_config=user_config,
+            node_manager=node_manager,
+            mihomo=mihomo,
+        ), patch.object(CoreService, 're_apply_node', return_value=True):
+            CoreService.add_subscribe('https://sub.example.com/other', '')
+
+        mihomo.apply_node.assert_not_called()
+        node_manager.add_subscribe.assert_called_once()
+
+    def test_preload_is_skipped_when_no_node_is_selected(self):
+        user_config, node_manager, mihomo = self._service(host='')
+
+        with patch.multiple(
+            CoreService,
+            user_config=user_config,
+            node_manager=node_manager,
+            mihomo=mihomo,
+        ), patch.object(CoreService, 're_apply_node', return_value=True) as reapply:
+            CoreService.add_subscribe('https://sub.example.com/path', '')
+
+        mihomo.apply_node.assert_not_called()
+        node_manager.add_subscribe.assert_called_once()
+        reapply.assert_called_once_with()
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -399,8 +399,33 @@ class CoreService:
 
     @classmethod
     def add_subscribe(cls, url, name: str = ''):
-        cls.node_manager.add_subscribe(url, name)
+        directed = cls._apply_direct_for_new_subscribe(url)
+        try:
+            cls.node_manager.add_subscribe(url, name)
+        except Exception:
+            if directed:
+                print('Subscription fetch failed; restoring the previous rules')
+                cls.re_apply_node(restart_auto_detect=False)
+            raise
         cls.re_apply_node()
+
+    @classmethod
+    def _apply_direct_for_new_subscribe(cls, url) -> bool:
+        if not cls.user_config.node.add:
+            return False
+        host = urlparse(url).hostname
+        if not host:
+            return False
+        hosts = list(cls.node_manager.subscribe_hosts())
+        if host in hosts:
+            return False
+        hosts.append(host)
+        print('Subscription {0}: applying direct rule before fetch'.format(host))
+        return cls.mihomo.apply_node(
+            cls.user_config,
+            cls.node_manager.all_nodes(),
+            hosts,
+        )
 
     @classmethod
     def rename_subscribe(cls, url, name: str):

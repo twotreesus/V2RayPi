@@ -523,6 +523,15 @@ class AirportNameTest(unittest.TestCase):
         self.assertEqual(manager.airport_name_for_node(node), '')
 
 
+class SubscribeTimeoutTest(unittest.TestCase):
+    def test_subscribe_request_uses_the_short_timeout(self):
+        node_group = group()
+        with patch('core.node_manager.requests.get', return_value=response(CLASH_SUBSCRIPTION)) as get:
+            NodeManager().update_group(node_group)
+
+        self.assertEqual(get.call_args.kwargs['timeout'], (5, 10))
+
+
 class NodeLinkTest(unittest.TestCase):
     def test_link_is_a_protocol_share_url(self):
         node = Node.from_clash({'name': '日本 01', 'type': 'hysteria2',

@@ -27,6 +27,9 @@ class NodeGroup:
         self.nodes: List[Node] = []
 
 class NodeManager(BaseDataItem):
+    SUBSCRIBE_CONNECT_TIMEOUT = 5
+    SUBSCRIBE_READ_TIMEOUT = 10
+
     def __init__(self):
         self.last_subscribe = ''
         self.subscribes: Dict = {}
@@ -131,7 +134,11 @@ class NodeManager(BaseDataItem):
 
     def update_group(self, group: NodeGroup, fill_name: bool = False):
         url = group.subscribe
-        r = requests.get(url, headers={'User-Agent': K.subscribe_user_agent})
+        r = requests.get(
+            url,
+            headers={'User-Agent': K.subscribe_user_agent},
+            timeout=(self.SUBSCRIBE_CONNECT_TIMEOUT, self.SUBSCRIBE_READ_TIMEOUT),
+        )
 
         try:
             clash = yaml.safe_load(r.text)
