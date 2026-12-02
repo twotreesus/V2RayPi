@@ -116,6 +116,42 @@ class AutoSwitchTest(unittest.TestCase):
         conn.getresponse.return_value.read.return_value = b''
         return conn
 
+    def test_direct_mode_skips_the_probe_cycle(self):
+        current = SimpleNamespace(
+            protocol='vmess', add='current.example.com', port=443, ps='current',
+        )
+        detect = self._detect('https://example.com/')
+        detect.last_probe_time = '2026-08-17 15:55:00'
+        detect.last_probe_ok = True
+        detect.last_probe_delay_ms = 80
+        detect.last_probe_epoch = 12
+        detect.last_switch_time = 'kept'
+        user_config = SimpleNamespace(
+            node=current,
+            proxy_mode=MihomoUserConfig.ProxyMode.Direct.value,
+            advance_config=SimpleNamespace(auto_detect=detect),
+            save=Mock(),
+        )
+
+        with patch.multiple(
+            CoreService,
+            user_config=user_config,
+            node_manager=Mock(),
+        ), patch('core.core_service.HTTPSConnection') as connection, patch.object(
+            CoreService,
+            'apply_node',
+        ) as apply_node:
+            CoreService.auto_detect_job()
+
+        connection.assert_not_called()
+        apply_node.assert_not_called()
+        user_config.save.assert_not_called()
+        self.assertEqual(detect.last_probe_time, '2026-08-17 15:55:00')
+        self.assertTrue(detect.last_probe_ok)
+        self.assertEqual(detect.last_probe_delay_ms, 80)
+        self.assertEqual(detect.last_probe_epoch, 12)
+        self.assertEqual(detect.last_switch_time, 'kept')
+
     def test_failed_custom_url_head_fails_over_among_favorites(self):
         current = SimpleNamespace(
             protocol='vmess', add='current.example.com', port=443, ps='current',

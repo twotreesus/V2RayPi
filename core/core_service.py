@@ -878,9 +878,17 @@ class CoreService:
                 'detect_url': detect.detect_url,
                 'timeout': detect.timeout,
                 'failed_count': detect.failed_count,
+                'proxy_mode': getattr(
+                    cls.user_config,
+                    'proxy_mode',
+                    MihomoUserConfig.ProxyMode.ProxyAuto.value,
+                ),
             }
 
         snap = api_serial.submit_read(snapshot)
+        if snap['proxy_mode'] == MihomoUserConfig.ProxyMode.Direct.value:
+            print('Auto switch skipped: direct mode')
+            return
 
         delay_ms = 0
         probe_ok = False
